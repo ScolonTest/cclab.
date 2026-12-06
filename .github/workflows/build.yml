@@ -1,0 +1,52 @@
+name: Compilar APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Extrair projeto.zip
+        run: |
+          test -f projeto.zip || (echo "ERRO: envie o arquivo projeto.zip na raiz do repositorio" && exit 1)
+          mkdir -p build_src
+          unzip -q -o projeto.zip -d build_src
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Compilar
+        run: gradle -p build_src :app:assembleDebug --no-daemon
+
+      - name: Guardar APK
+        run: cp build_src/app/build/outputs/apk/debug/app-debug.apk cclab.apk
+
+      - name: Enviar como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: cclab-apk
+          path: cclab.apk
+
+      - name: Publicar em Releases (download direto no celular)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" cclab.apk \
+            --title "CC Lab build ${{ github.run_number }}" \
+            --notes "APK de teste (debug). Baixe cclab.apk e instale."
